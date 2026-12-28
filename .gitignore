@@ -1,0 +1,40 @@
+# RStudio / R セッション
+.Rproj.user
+.Rhistory
+.RData
+.Ruserdata
+
+# データ類(症例単位のデータはリポジトリに置かない。出力先は ~/Dropbox/Datahouse/AssaultAfterExecution/)
+*.RData
+*.rda
+*.rds
+*.csv
+*.tsv
+*.xlsx
+*.xls
+*.parquet
+*.feather
+*.qs
+data/
+output/
+
+# ログ・レンダリング生成物
+*.log
+*.Rout
+*_cache/
+*_files/
+
+# renv(採用する場合。lockfile と activate.R はコミットする)
+renv/library/
+renv/local/
+renv/cellar/
+renv/lock/
+renv/python/
+renv/sandbox/
+renv/staging/
+
+# OS
+.DS_Store
+
+# 報告(毎回上書きするのでコミットしない)
+report.md
