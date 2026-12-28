@@ -5,7 +5,8 @@ JTDB_DatasetPrep(上流)の canonical データを**読むだけ**の下流プ�
 
 ## 仕様書と参照文書
 
-- 仕様書は `./SAP.md`(第1.2版、2026-12-28)。変数の定義は SAP 第7節。書かれていないことを独自に決めない。判断が必要な点は質問する。
+- 仕様書は `./SAP.md`(第1.3版、2026-12-28)。変数の定義は SAP 第7節。
+- 来院経路による限定はしない(SAP 第1.3版 第5節)。転院の症例も解析対象に含める。転院の列は記録として残すが、解析対象の判定には使わない。書かれていないことを独自に決めない。判断が必要な点は質問する。
 - canonical の入口文書は `~/RProjects/JTDB_DatasetPrep/JTDB_Changes_and_Canonical_Summary.md`。
   変数仕様は同じフォルダの `CODEBOOK_<build>.md` / `.csv` で確認する。上流の他の md は読まない。
 
@@ -53,7 +54,7 @@ JTDB_DatasetPrep(上流)の canonical データを**読むだけ**の下流プ�
 ## フェーズ
 
 - 0:準備と読み取り専用の確認(済)
-- 1:解析用データの作成と、執行日を使わない集計(日次件数、受傷日が使えない症例数、見込まれる精度)
+- 1:解析用データの作成と、執行日を使わない集計(日次件数、受傷日が使えない症例数、見込まれる精度)(実行済み、2026-12-28)
 - 2:執行日一覧の作成(法務省発表から作成、白石が照合)、スタックの構築、除外規則の適用
 - 3:主解析、副次解析、感度分析
 
@@ -74,5 +75,12 @@ JTDB_DatasetPrep(上流)の canonical データを**読むだけ**の下流プ�
 ## 実行方法
 
 ```bash
+Rscript R/01_PrepareDataset.R                        # 解析用データの作成(出力はデータフォルダ)
+Rscript R/02_Phase1_Descriptive.R                    # 執行日を使わない集計
 Rscript --vanilla audit/00_phase0_variable_check.R   # 確認用(base R、読み取り専用)
+Rscript --vanilla audit/01_phase1_recheck.R          # フェーズ1の独立の数え直し
 ```
+
+- パッケージは renv で管理する(`renv.lock` をコミット、`renv/library/` は除外)。フェーズ1のスクリプトは base R だけで書いてあり、lockfile に入っているのは R の版と renv だけ。パッケージを使い始めたら `renv::snapshot()` で記録する。
+- `audit/` のスクリプトは `--vanilla` で動かす(renv を通さない)。
+- データフォルダの出力:`cases.rds`(症例単位)、`facility_day.rds`(施設×日、1件以上ある日だけ)、`phase1_key_counts.rds`(照合用の集計値)、`log_*.txt`(実行ログ、集計値のみ)。
