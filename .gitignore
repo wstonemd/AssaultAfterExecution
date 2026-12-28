@@ -38,3 +38,7 @@ renv/staging/
 
 # 報告(毎回上書きするのでコミットしない)
 report.md
+
+# 執行日一覧(公表されている情報。このファイルだけ追跡の対象にする)
+!reference/execution_dates.csv
+!reference/stacks_provisional.csv
