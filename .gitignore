@@ -42,3 +42,5 @@ report.md
 # 執行日一覧(公表されている情報。このファイルだけ追跡の対象にする)
 !reference/execution_dates.csv
 !reference/stacks_provisional.csv
+!reference/holidays.csv
+!reference/source_syukujitsu_cao_20261228.csv
