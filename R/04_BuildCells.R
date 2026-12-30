@@ -1,5 +1,5 @@
 # R/04_BuildCells.R
-# フェーズ2後半:執行日の結合、施設の条件の適用、解析用のセルデータの作成(SAP 第1.4版 第3・5・8・10・11節)
+# 執行日の結合、施設の条件の適用、解析用のセルデータの作成(SAP 第3・5・8・10・11節)
 # 入力:データフォルダの facility_day.rds、reference/stacks_provisional.csv、reference/holidays.csv
 #       canonical は読まない
 # 出力:データフォルダの cells_main.rds、cells_ext7.rds、cells_ext14.rds、cells_pretrend.rds、cells_summary.rds
@@ -15,50 +15,16 @@ hol <- as.Date(read.csv("reference/holidays.csv", fileEncoding = "UTF-8", check.
                         stringsAsFactors = FALSE)[["日付"]])
 stopifnot(sum(st$base_ok) == 24, sum(st$ext7_ok) == 23, sum(st$ext14_ok) == 19, sum(st$pretrend_ok) == 22,
           !anyNA(hol), !anyDuplicated(hol))
-cnt <- c("n_all", "n_assault", "n_accident", "n_assault_iss16", "n_assault_died", "n_assault_stabgun")
+source("R/fn_StacksCells.R")
+cnt <- CELL_COUNTS; periods <- CELL_PERIODS
 stopifnot(all(cnt %in% names(fd)))
-fd$dn <- as.integer(fd$injury_date)
-
-# 期間の定義(0日目からの日数)
-periods <- list(
-  main     = list(pre = -7:-1, post = 0:6),
-  ext7     = list(pre = -7:-1, post7_13 = 7:13),
-  ext14    = list(pre = -7:-1, post14_27 = 14:27),
-  pretrend = list(wk_m4 = -28:-22, wk_m3 = -21:-15, wk_m2 = -14:-8, wk_m1 = -7:-1))
-use <- list(main = st$base_ok, ext7 = st$ext7_ok, ext14 = st$ext14_ok, pretrend = st$pretrend_ok)
-
-# 1つのスタック・1つの年(執行年または前年)について、0日目 d0 の前後 -28〜27 日の施設×日を取り出す
-slice <- function(era, d0) {
-  x <- fd[fd$era == era & fd$dn >= as.integer(d0) - 28L & fd$dn <= as.integer(d0) + 27L, ]
-  x$off <- x$dn - as.integer(d0)
-  x
-}
-# 施設の条件(SAP 第5節):-28〜-1 日目と 0〜27 日目の両方に全外傷の登録が1件以上
-qualifies <- function(x) intersect(unique(x$facility[x$off < 0 & x$n_all > 0]),
-                                   unique(x$facility[x$off >= 0 & x$n_all > 0]))
-
-out <- list(main = NULL, ext7 = NULL, ext14 = NULL, pretrend = NULL)
-nfac <- integer(nrow(st))
-for (i in which(st$base_ok)) {
-  arms <- list(exec = st$exec_date[i], control = st$control_date[i])
-  sl <- lapply(arms, function(d0) slice(st$era[i], d0))
-  fac <- sort(Reduce(intersect, lapply(sl, qualifies)))      # 執行年と前年の両方で条件を満たす施設
-  nfac[i] <- length(fac)
-  for (k in names(periods)) if (use[[k]][i]) for (a in names(arms)) for (p in names(periods[[k]])) {
-    offs <- periods[[k]][[p]]
-    x <- sl[[a]]; x <- x[x$off %in% offs & x$facility %in% fac, ]
-    m <- matrix(0L, length(fac), length(cnt), dimnames = list(fac, cnt))   # 0件のセルも残す
-    if (nrow(x)) { s <- rowsum(as.matrix(x[, cnt]), x$facility); m[rownames(s), ] <- s }
-    out[[k]][[length(out[[k]]) + 1L]] <- data.frame(
-      stack = st$stack[i], exec_date = st$exec_date[i], era = st$era[i], facility = fac,
-      arm = a, period = p, year = as.integer(format(arms[[a]], "%Y")),          # 暦年は0日目の年
-      days = length(offs), holidays = sum((arms[[a]] + offs) %in% hol),
-      m, row.names = NULL, stringsAsFactors = FALSE)
-  }
-}
-cells <- lapply(out, function(l) do.call(rbind, l))
+ok <- st$base_ok
+use <- list(main = st$base_ok[ok], ext7 = st$ext7_ok[ok], ext14 = st$ext14_ok[ok], pretrend = st$pretrend_ok[ok])
+bc <- build_cells(fd, st[ok, ], hol, use)          # セルの作成の本体は R/fn_StacksCells.R
+cells <- bc$cells
+nfac <- integer(nrow(st)); nfac[ok] <- bc$nfac
 for (k in names(cells)) {
-  attr(cells[[k]], "meta") <- list(created = format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z"), sap = "第1.4版",
+  attr(cells[[k]], "meta") <- list(created = format(Sys.time(), "%Y-%m-%d %H:%M:%S %Z"), sap = "第2.4版",
                                    periods = periods[[k]], input = attr(fd, "meta"))
   saveRDS(cells[[k]], file.path(data_dir, paste0("cells_", k, ".rds")))
 }
@@ -90,8 +56,10 @@ other <- do.call(rbind, lapply(c("ext7", "ext14", "pretrend"), function(k) {
   d <- cells[[k]]
   data.frame(データ = k, スタック = length(unique(d$stack)), Era1 = length(unique(d$stack[d$era == "Era1"])),
              Era2 = length(unique(d$stack[d$era == "Era2"])), セルの行数 = nrow(d),
-             期間の数 = length(periods[[k]]), 第三者行為_全セル合計 = sum(d$n_assault),
-             全外傷_全セル合計 = sum(d$n_all), check.names = FALSE)
+             期間の数 = length(periods[[k]]),
+             # 事前トレンドは、0〜6日目を加える前の合計を報告済みなので、差から前後別の件数が分かってしまう。表示しない
+             第三者行為_全セル合計 = if (k == "pretrend") NA else sum(d$n_assault),
+             全外傷_全セル合計 = if (k == "pretrend") NA else sum(d$n_all), check.names = FALSE)
 }))
 cat("\n== 延長した窓と事前トレンド:スタック数と、全セルを合わせた件数 ==\n")
 print(other, row.names = FALSE)

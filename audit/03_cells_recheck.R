@@ -18,7 +18,7 @@ defs <- list(
   main     = list(flag = "base_ok",     br = c(-7, 0, 7),            lab = c("pre", "post")),
   ext7     = list(flag = "ext7_ok",     br = c(-7, 0, 7, 14),        lab = c("pre", NA, "post7_13")),
   ext14    = list(flag = "ext14_ok",    br = c(-7, 0, 14, 28),       lab = c("pre", NA, "post14_27")),
-  pretrend = list(flag = "pretrend_ok", br = c(-28, -21, -14, -7, 0), lab = c("wk_m4", "wk_m3", "wk_m2", "wk_m1")))
+  pretrend = list(flag = "pretrend_ok", br = c(-28, -21, -14, -7, 0, 7), lab = c("wk_m4", "wk_m3", "wk_m2", "wk_m1", "post")))
 vars <- list(n_all = function(x) rep(TRUE, nrow(x)), n_assault = function(x) x$assault,
              n_accident = function(x) x$accident, n_assault_iss16 = function(x) x$assault & x$iss16,
              n_assault_died = function(x) x$assault & x$died,

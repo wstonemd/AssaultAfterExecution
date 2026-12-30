@@ -1,5 +1,5 @@
 # R/03_BuildStacks.R
-# フェーズ2:スタックの判定(日付だけを使う。SAP 第1.4版 第3・4・10・11節)
+# フェーズ2:スタックの判定(日付だけを使う。SAP 第3・4・10・11節)。判定の本体は R/fn_StacksCells.R
 # - 読むのは reference/execution_dates.csv だけ。cases.rds、facility_day.rds、canonical は読まない
 # - 施設の条件(SAP 第5節)は症例データが必要なので、ここでは適用しない
 # 実行: Rscript --vanilla R/03_BuildStacks.R   (base R のみ)
@@ -19,55 +19,11 @@ cat("執行日:", nrow(ex), "日 / うちイベント", sum(ex[["用途"]] == "�
     "/ 重なりの判定のみ", sum(ex[["用途"]] != "イベント"), "\n")
 cat("出典で確認できていない行:", sum(ex[["確認"]] != "確認済"), "\n")
 
-all_d <- ex$d
+source("R/fn_StacksCells.R")
 ev <- ex$d[ex[["用途"]] == "イベント"]
-
-# Era の期間(SAP 第2・4節)。Era1 に下限は置かない
-era_of <- function(from, to) {
-  if (to <= as.Date("2018-12-31")) "Era1"
-  else if (from >= as.Date("2019-01-01") && to <= as.Date("2024-12-31")) "Era2"
-  else NA_character_
-}
-# 窓 [a, b] に、執行日 e からその6日後までの期間が重なる「別の」執行日(self を除く)
-hits <- function(a, b, self) { e <- all_d[all_d != self]; e[e <= b & e + 6 >= a] }
 fmt <- function(x) if (length(x)) paste(format(x), collapse = " ") else ""
-
-rows <- lapply(seq_along(ev), function(i) {
-  d <- ev[i]
-  md <- format(d, "%m-%d")
-  feb29 <- md == "02-29"
-  ctl <- if (feb29) as.Date(NA) else as.Date(paste0(as.integer(format(d, "%Y")) - 1L, "-", md))
-  r <- list(stack = i, exec_date = d, control_date = ctl, feb29 = feb29)
-  if (feb29) return(c(r, list(era = NA, era_ok = NA, base_ok = NA)))
-  e_exec <- era_of(d - 28, d + 27); e_ctl <- era_of(ctl - 28, ctl + 27)
-  era_ok <- !is.na(e_exec) && !is.na(e_ctl) && e_exec == e_ctl
-  w <- list("執行年・前" = hits(d - 7, d - 1, d),   "執行年・後" = hits(d, d + 6, d),
-            "前年・前"   = hits(ctl - 7, ctl - 1, d), "前年・後"   = hits(ctl, ctl + 6, d))
-  x7  <- list("執行年・7-13日"  = hits(d + 7, d + 13, d),  "前年・7-13日"  = hits(ctl + 7, ctl + 13, d))
-  x14 <- list("執行年・14-27日" = hits(d + 14, d + 27, d), "前年・14-27日" = hits(ctl + 14, ctl + 27, d))
-  xpt <- list("執行年・-28〜-8日" = hits(d - 28, d - 8, d), "前年・-28〜-8日" = hits(ctl - 28, ctl - 8, d))
-  why <- function(l) paste(unlist(lapply(names(l), function(n) if (length(l[[n]]))
-    paste0(n, "の窓に重なり(相手 ", fmt(l[[n]]), ")"))), collapse = ";")
-  era_reason <- if (era_ok) "" else paste0("Era の期間に収まらない(執行年 ",
-    ifelse(is.na(e_exec), "境界を越える", e_exec), "、前年 ", ifelse(is.na(e_ctl), "境界を越える", e_ctl), ")")
-  ov <- length(unlist(w)) > 0
-  o7 <- length(unlist(x7)) > 0; o14 <- length(unlist(x14)) > 0; opt <- length(unlist(xpt)) > 0
-  c(r, list(
-    era = if (era_ok) e_exec else NA_character_, era_ok = era_ok, base_ok = era_ok && !ov,
-    reason = paste(c(era_reason, why(w))[nzchar(c(era_reason, why(w)))], collapse = ";"),
-    # 延長した窓と事前トレンド:主解析で用いるスタックに限り、その窓に重なりがないもの(SAP 第10・11節)
-    ext7_ok = era_ok && !ov && !o7,   ext7_reason = why(x7),
-    ext14_ok = era_ok && !ov && !o14, ext14_reason = why(x14),
-    pretrend_ok = era_ok && !ov && !opt, pretrend_reason = why(xpt)))
-})
-st <- do.call(rbind, lapply(rows, function(r) {
-  r <- r[c("stack", "exec_date", "control_date", "feb29", "era", "era_ok", "base_ok", "reason",
-           "ext7_ok", "ext7_reason", "ext14_ok", "ext14_reason", "pretrend_ok", "pretrend_reason")]
-  r <- lapply(r, function(v) if (is.null(v)) NA else v)
-  data.frame(r, stringsAsFactors = FALSE)
-}))
-st$exec_date <- as.Date(st$exec_date, origin = "1970-01-01")
-st$control_date <- as.Date(st$control_date, origin = "1970-01-01")
+# イベントどうしと、氏名公表前の執行(重なりの判定のみ)を使って判定する
+st <- judge_stacks(ev, block_other = ex$d[ex[["用途"]] != "イベント"])
 st$exec_wday <- wl[as.POSIXlt(st$exec_date)$wday + 1]
 st$control_wday <- ifelse(is.na(st$control_date), NA, wl[as.POSIXlt(st$control_date)$wday + 1])
 
